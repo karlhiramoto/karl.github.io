@@ -1,15 +1,25 @@
+export interface GameDownload {
+  platform: "macOS" | "Windows";
+  label: string;
+  sublabel: string;
+  url: string;
+}
+
 export interface Game {
   id: string;
   title: string;
   subtitle: string;
   tagline: string;
-  category: "simulation" | "puzzle" | "arcade";
+  category: "action" | "simulation" | "puzzle" | "arcade";
   badge: string;
   badgeColor: string; // Tailwind class
   accentColor: string; // Tailwind hex or class
   releaseYear: string;
-  playUrl: string;
-  githubUrl: string;
+  playUrl?: string;
+  githubUrl?: string;
+  statusLabel?: string;
+  downloads?: GameDownload[];
+  releasesUrl?: string;
   imagePng: string;
   imageWebp: string;
   summary: string;
@@ -19,7 +29,10 @@ export interface Game {
     description: string;
   }[];
   controls: {
-    device: "Desktop Keyboard & Mouse" | "Touchscreen & Mobile";
+    device:
+      | "Desktop Keyboard & Mouse"
+      | "Gamepad Controller"
+      | "Touchscreen & Mobile";
     items: string[];
   }[];
   techStack: string[];
@@ -30,6 +43,112 @@ export interface Game {
 }
 
 export const GAMES: Game[] = [
+  {
+    id: "puerto-bling",
+    title: "Puerto Bling",
+    subtitle: "Marbella Vice — Open-World Demo",
+    tagline:
+      "Sun-Drenched Costa del Sol Supercars, Wakeboarding & Arcade Action in Unreal Engine 5.9",
+    category: "action",
+    badge: "Open-World Action · UE 5.9",
+    badgeColor: "bg-fuchsia-500/10 text-fuchsia-400 border-fuchsia-500/30",
+    accentColor: "from-amber-500/20 via-fuchsia-500/10 to-transparent",
+    releaseYear: "2026",
+    statusLabel: "Desktop Demo · macOS & Windows",
+    downloads: [
+      {
+        platform: "macOS",
+        label: "Download for macOS",
+        sublabel: "Apple Silicon (.zip)",
+        url: "https://github.com/karlhiramoto/karl.github.io/releases/latest/download/PuertoBling-macOS.zip",
+      },
+      {
+        platform: "Windows",
+        label: "Download for Windows",
+        sublabel: "Windows 64-bit (.zip)",
+        url: "https://github.com/karlhiramoto/karl.github.io/releases/latest/download/PuertoBling-Windows.zip",
+      },
+    ],
+    releasesUrl: "https://github.com/karlhiramoto/karl.github.io/releases",
+    imagePng: "../images/games/puerto-bling.png",
+    imageWebp: "../images/games/puerto-bling.webp",
+    summary:
+      "Cruise Puerto Banús, carve across La Concha Bay on a wakeboard, and dodge slapstick police pursuits down the Golden Mile in a sun-drenched Unreal Engine 5.9 open-world action demo inspired by real-world Marbella.",
+    fullDescription: [
+      "Puerto Bling: Marbella Vice pairs coastal Andalusian atmosphere—golden-hour sunlight, palm-lined promenades, whitewashed Old Town alleys, and glowing Vice-Night marinas—with snappy arcade driving and classic Spanish comedy.",
+      "Take the wheel of distinct parody supercars like the Lamborgold Aventadoro, trigger a police chase with escalating pursuit sectors, escape onto watercraft in Puerto Banús, and chain wakeboard carves, pops, and tricks while completing Act I missions to build Clout and earn Euros.",
+    ],
+    keyFeatures: [
+      {
+        title: "Puerto Banús & Golden Mile Open World",
+        description:
+          "Explore Puerto Banús Marina, La Concha Bay, Puente Romano, Marbella Club, El Pirulí, Farmacia Gallego, and Plaza de los Naranjos across dynamic Midday, Golden Hour, and Vice Night lighting.",
+      },
+      {
+        title: "Arcade Supercar Handling & Drift Feel",
+        description:
+          "Responsive weight transfer, controllable powerslides, boost flames, tyre smoke, sparks, curb step-ups, and collision physics tuned across distinct parody supercars.",
+      },
+      {
+        title: "La Concha Bay Watercraft & Wakeboarding",
+        description:
+          "Deterministic Gerstner wave buoyancy powers marina jet skis and boats—carve outside the wake, build load, launch off waves, and land combo tricks.",
+      },
+      {
+        title: "Spanish Police Pursuit & Comedy",
+        description:
+          "Readable heat escalation with flanking SUV interceptors, all-blue Spanish lightbars, near misses, escape routes, and slapstick bust sequences.",
+      },
+      {
+        title: "Act I Campaign, Clout & Euro Loop",
+        description:
+          "Play through varied Act I story beats featuring MetaHuman cast members, subtitles, rank progression, and an earn-and-spend loop.",
+      },
+      {
+        title: "Native UE 5.9 Build with KB & Gamepad",
+        description:
+          "Packaged native desktop builds for macOS (Apple Silicon) and Windows (64-bit) featuring main menu, pause, graphics/audio/subtitle settings, save/load, and full controller support.",
+      },
+    ],
+    controls: [
+      {
+        device: "Desktop Keyboard & Mouse",
+        items: [
+          "WASD / Arrow Keys — Drive, Steer & On-Foot Movement",
+          "Space — Handbrake Drift / Wake Jump",
+          "Shift — Nitro Boost | F — Rev-Flex / Bling Flex",
+          "E — Enter / Exit Vehicle or Watercraft",
+          "Q — Cycle Active Landmark / Mission Flow",
+          "ESC — Pause Menu, Settings & Save / Load",
+        ],
+      },
+      {
+        device: "Gamepad Controller",
+        items: [
+          "RT / LT — Accelerate & Brake / Reverse",
+          "Left Stick — Steer, Move & Carve Wake",
+          "A / X — Handbrake Drift & Wake Jump",
+          "RB — Nitro Boost | B — Rev-Flex / Bling Flex",
+          "Y — Enter / Exit Vehicle or Watercraft",
+          "Menu / Options — Pause, Settings & Save / Load",
+        ],
+      },
+    ],
+    techStack: [
+      "Unreal Engine 5.9",
+      "C++",
+      "Lumen Global Illumination",
+      "MetaHuman",
+      "Enhanced Input",
+      "macOS & Windows",
+    ],
+    stats: [
+      { label: "Engine", value: "UE 5.9" },
+      { label: "Platforms", value: "macOS / Win" },
+      { label: "Setting", value: "Marbella" },
+      { label: "Input", value: "KB + Pad" },
+    ],
+  },
   {
     id: "harbor-master",
     title: "Harbor Master",
