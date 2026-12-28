@@ -531,13 +531,13 @@ export default function App() {
                 <div className="lg:col-span-7">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/10 border border-orange-500/30 text-orange-400 text-xs font-semibold uppercase tracking-wider mb-4">
                     <Gamepad2 className="w-3.5 h-3.5" />
-                    New Web Games &amp; Simulators
+                    Web &amp; Desktop Games
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-extrabold text-white mb-3">
-                    Playable Web Games Hub
+                    Playable Games Hub
                   </h3>
                   <p className="text-zinc-400 text-sm sm:text-base leading-relaxed mb-6 max-w-xl">
-                    Explore original games written in TypeScript and HTML5 Canvas, featuring 120 Hz 3-DOF marine hydrodynamics &amp; Rapier2D physics (<span className="text-zinc-200">Harbor Master</span>), 3D procedural tiles &amp; solvable deals (<span className="text-zinc-200">Mahjong Solitaire</span>), and an authentic Andalusian pharmacy simulation (<span className="text-zinc-200">Farmacia Gallego</span>).
+                    Download the Unreal Engine 5.9 open-world demo (<span className="text-zinc-200">Puerto Bling: Marbella Vice</span> for macOS &amp; Windows) or play browser games featuring 120 Hz 3-DOF hydrodynamics (<span className="text-zinc-200">Harbor Master</span>), 3D procedural tiles (<span className="text-zinc-200">Mahjong Solitaire</span>), and an Andalusian pharmacy simulation (<span className="text-zinc-200">Farmacia Gallego</span>).
                   </p>
                   <div className="flex flex-wrap items-center gap-4">
                     <a
@@ -550,15 +550,16 @@ export default function App() {
                     </a>
                   </div>
                 </div>
-                <div className="lg:col-span-5 grid grid-cols-3 gap-3">
+                <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                   {[
-                    { name: "Harbor Master", img: "images/games/harbor-master.webp" },
-                    { name: "Mahjong", img: "images/games/mahjong.webp" },
-                    { name: "Farmacia Gallego", img: "images/games/botica.webp" },
+                    { id: "puerto-bling", name: "Puerto Bling", img: "images/games/puerto-bling.webp" },
+                    { id: "harbor-master", name: "Harbor Master", img: "images/games/harbor-master.webp" },
+                    { id: "mahjong", name: "Mahjong", img: "images/games/mahjong.webp" },
+                    { id: "botica", name: "Farmacia Gallego", img: "images/games/botica.webp" },
                   ].map((g) => (
                     <a
-                      key={g.name}
-                      href="/games/"
+                      key={g.id}
+                      href={`/games/#${g.id}`}
                       className="group relative rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950 aspect-[4/3] block hover:border-orange-500/50 transition-all shadow-md"
                     >
                       <img
