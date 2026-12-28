@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Deploy Site
 
 on:
   push:
@@ -7,21 +7,18 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
-
-concurrency:
-  group: "pages"
-  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    concurrency:
+      group: "build-${{ github.ref }}"
+      cancel-in-progress: true
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Set up Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
           cache: "npm"
@@ -29,10 +26,27 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      - name: Reject symbolic links in build output
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -n "$(find dist -type l -print -quit)" ]]; then
+            echo "::error::Refusing to upload/deploy: dist/ contains symbolic links."
+            exit 1
+          fi
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: ./dist
+      - name: Upload dist artifact for SSH deploy
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: site-dist
+          path: ./dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
 
   deploy:
     environment:
@@ -40,7 +54,123 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
+    concurrency:
+      group: "pages"
+      cancel-in-progress: false
+    permissions:
+      pages: write
+      id-token: write
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+
+  deploy-ssh:
+    name: Deploy to karl.hiramoto.org via SSH/rsync
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: ssh-deploy
+    runs-on: ubuntu-latest
+    needs: build
+    concurrency:
+      group: "deploy-ssh"
+      cancel-in-progress: false
+    permissions: {}
+    timeout-minutes: 10
+    steps:
+      - name: Download dist artifact
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: site-dist
+          path: ./dist
+      - name: Sync dist to karl.hiramoto.org (keep existing files)
+        shell: bash
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+          SSH_HOST: ${{ vars.SSH_HOST || 'hiramoto.org' }}
+          SSH_USER: ${{ vars.SSH_USER || 'karlos' }}
+          SSH_PORT: ${{ vars.SSH_PORT || '22' }}
+          SSH_TARGET_DIR: ${{ vars.SSH_TARGET_DIR || 'karl.hiramoto.org/' }}
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+
+          if [[ ! -f dist/index.html ]]; then
+            echo "::error::Build artifact is missing dist/index.html"
+            exit 1
+          fi
+
+          if [[ -n "$(find dist -type l -print -quit)" ]]; then
+            echo "::error::Refusing to deploy: dist/ contains symbolic links."
+            exit 1
+          fi
+
+          for cmd in rsync ssh; do
+            if ! command -v "$cmd" >/dev/null 2>&1; then
+              echo "::error::Required command '$cmd' is not available on PATH"
+              exit 1
+            fi
+          done
+
+          if [[ -z "${SSH_PRIVATE_KEY}" ]]; then
+            echo "::error::Missing repository/environment secret SSH_PRIVATE_KEY. Generate a dedicated deploy key (ssh-keygen -t ed25519), install the restricted public key on the server, and add the private key under Settings -> Environments -> ssh-deploy (or Repository secrets)."
+            exit 1
+          fi
+
+          if [[ -z "${SSH_KNOWN_HOSTS}" ]]; then
+            echo "::error::Missing repository/environment secret SSH_KNOWN_HOSTS. Capture and verify host keys with 'ssh-keyscan -H' and 'ssh-keygen -lf', then add them under Settings -> Environments -> ssh-deploy (or Repository secrets)."
+            exit 1
+          fi
+
+          if [[ ! "${SSH_HOST}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::Invalid SSH_HOST value."
+            exit 1
+          fi
+
+          if [[ ! "${SSH_USER}" =~ ^[A-Za-z0-9_][A-Za-z0-9._-]*$ ]]; then
+            echo "::error::Invalid SSH_USER value."
+            exit 1
+          fi
+
+          if [[ ! "${SSH_PORT}" =~ ^[1-9][0-9]{0,4}$ ]] || (( 10#${SSH_PORT} < 1 || 10#${SSH_PORT} > 65535 )); then
+            echo "::error::Invalid SSH_PORT value (must be 1-65535)."
+            exit 1
+          fi
+
+          if [[ ! "${SSH_TARGET_DIR}" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "${SSH_TARGET_DIR}" == -* ]] || [[ "${SSH_TARGET_DIR}" == *"//"* ]] || [[ "${SSH_TARGET_DIR}" =~ (^|/)\.\.?(/|$) ]]; then
+            echo "::error::Invalid SSH_TARGET_DIR value."
+            exit 1
+          fi
+
+          TRIMMED_DIR="${SSH_TARGET_DIR}"
+          while [[ "${TRIMMED_DIR}" == */ ]]; do
+            TRIMMED_DIR="${TRIMMED_DIR%/}"
+          done
+          if [[ -z "${TRIMMED_DIR}" ]]; then
+            echo "::error::Refusing to deploy directly to '/'."
+            exit 1
+          fi
+          TARGET_DIR="${TRIMMED_DIR}/"
+
+          SSH_BASE="${RUNNER_TEMP:-/tmp}"
+          if [[ ! "${SSH_BASE}" =~ ^/[A-Za-z0-9._/-]+$ ]] || [[ "${SSH_BASE}" == *"//"* ]] || [[ "${SSH_BASE}" =~ (^|/)\.\.?(/|$) ]] || [[ ! -d "${SSH_BASE}" ]]; then
+            SSH_BASE="/tmp"
+          fi
+          SSH_DIR="$(mktemp -d "${SSH_BASE}/deploy-ssh.XXXXXX")"
+          trap 'rm -rf "$SSH_DIR"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          chmod 700 "$SSH_DIR"
+          (
+            umask 077
+            printf '%s\n' "$SSH_PRIVATE_KEY" | tr -d '\r' > "$SSH_DIR/id_deploy"
+            printf '%s\n' "$SSH_KNOWN_HOSTS" | tr -d '\r' > "$SSH_DIR/known_hosts"
+          )
+
+          # Intentionally omit --delete, -l, and -P (--partial) so existing remote files
+          # are preserved, symlinks are never copied, and interrupted transfers do not leave partial files.
+          rsync -rtOcvzi \
+            --timeout=60 \
+            -e "ssh -F /dev/null -i $SSH_DIR/id_deploy -p $SSH_PORT -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o GlobalKnownHostsFile=/dev/null -o UserKnownHostsFile=$SSH_DIR/known_hosts -o ConnectTimeout=30" \
+            -- dist/ "${SSH_USER}@${SSH_HOST}:${TARGET_DIR}"
