@@ -1,0 +1,501 @@
+name: Dependabot Auto-Merge
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  metadata:
+    name: Fetch Dependabot metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.base.ref == 'main' &&
+      !github.event.pull_request.draft
+    permissions:
+      pull-requests: read
+    outputs:
+      package-ecosystem: ${{ steps.fetch.outputs.package-ecosystem }}
+      directory: ${{ steps.fetch.outputs.directory }}
+      update-type: ${{ steps.fetch.outputs.update-type }}
+      maintainer-changes: ${{ steps.fetch.outputs.maintainer-changes }}
+      updated-dependencies-json: ${{ steps.fetch.outputs.updated-dependencies-json }}
+    steps:
+      - name: Fetch Dependabot metadata
+        id: fetch
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+  auto-merge:
+    name: Auto-merge Dependabot PR
+    needs: metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # dependabot/fetch-metadata reports "npm_and_yarn" for the npm ecosystem.
+    # GitHub Actions workflow updates (.github/workflows/*) cannot be merged with
+    # GITHUB_TOKEN and major bumps or maintainer changes require manual review.
+    if: >-
+      needs.metadata.outputs.package-ecosystem == 'npm_and_yarn' &&
+      needs.metadata.outputs.directory == '/' &&
+      (
+        needs.metadata.outputs.update-type == 'version-update:semver-patch' ||
+        needs.metadata.outputs.update-type == 'version-update:semver-minor'
+      ) &&
+      needs.metadata.outputs.maintainer-changes == 'false'
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+      actions: write
+    steps:
+      - name: Verify, wait for CI, merge, and trigger deploy
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        env:
+          UPDATED_DEPENDENCIES_JSON: ${{ needs.metadata.outputs.updated-dependencies-json }}
+        with:
+          retries: 3
+          retry-exempt-status-codes: "400,401,403,404,405,409,422"
+          script: |
+            const { owner, repo } = context.repo;
+            const prPayload = context.payload.pull_request;
+            const pullNumber = prPayload.number;
+            const expectedHeadSha = prPayload.head.sha;
+            // On pull_request_target, context.sha is the live tip of the default branch (main)
+            // at event dispatch time — matching the base commit ci.yml tests against.
+            const expectedBaseSha = context.sha;
+
+            const ALLOWED_FILES = new Set(['package.json', 'package-lock.json']);
+            const ALLOWED_UPDATE_TYPES = new Set([
+              'version-update:semver-patch',
+              'version-update:semver-minor',
+            ]);
+            const REQUIRED_CI_JOB_NAME = 'Build & Typecheck';
+            const PASSING_CONCLUSIONS = new Set(['success', 'neutral', 'skipped']);
+            const POLL_INTERVAL_MS = 10_000;
+            const CI_START_TIMEOUT_MS = 3 * 60 * 1000;
+            const TOTAL_TIMEOUT_MS = 10 * 60 * 1000;
+            const MERGEABLE_POLL_ATTEMPTS = 5;
+            const MERGEABLE_POLL_INTERVAL_MS = 5_000;
+
+            const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+            function isTransientError(err) {
+              const status = err?.status;
+              return !status || status >= 500 || status === 429;
+            }
+
+            // Fail-closed validation of EVERY updated dependency in single or grouped PRs.
+            let updatedDependencies;
+            try {
+              updatedDependencies = JSON.parse(process.env.UPDATED_DEPENDENCIES_JSON || '');
+            } catch (err) {
+              core.warning(`Could not parse updated-dependencies-json (${err.message}); refusing to merge.`);
+              return;
+            }
+            if (!Array.isArray(updatedDependencies) || updatedDependencies.length === 0) {
+              core.warning('updated-dependencies-json is empty or not an array; refusing to merge.');
+              return;
+            }
+            for (const dep of updatedDependencies) {
+              if (
+                !dep ||
+                typeof dep !== 'object' ||
+                dep.packageEcosystem !== 'npm_and_yarn' ||
+                dep.directory !== '/' ||
+                dep.maintainerChanges !== false ||
+                !ALLOWED_UPDATE_TYPES.has(dep.updateType)
+              ) {
+                core.warning(
+                  `Dependency "${dep?.dependencyName ?? 'unknown'}" is ineligible for auto-merge ` +
+                  `(ecosystem=${dep?.packageEcosystem}, dir=${dep?.directory}, ` +
+                  `updateType=${dep?.updateType}, maintainerChanges=${dep?.maintainerChanges}); refusing to merge.`
+                );
+                return;
+              }
+            }
+
+            async function verifyPrAuthenticityAndScope() {
+              const { data: pr } = await github.rest.pulls.get({
+                owner,
+                repo,
+                pull_number: pullNumber,
+              });
+
+              if (pr.state !== 'open' || pr.draft) {
+                core.info(`PR #${pullNumber} is no longer open/ready; skipping.`);
+                return null;
+              }
+              if (pr.user?.login !== 'dependabot[bot]') {
+                core.warning(`PR #${pullNumber} author is not dependabot[bot]; refusing to merge.`);
+                return null;
+              }
+              if (pr.base?.ref !== 'main' || pr.head?.repo?.full_name !== `${owner}/${repo}`) {
+                core.warning(`PR #${pullNumber} base/head repo mismatch; refusing to merge.`);
+                return null;
+              }
+              if (!pr.head?.ref?.startsWith('dependabot/npm_and_yarn/')) {
+                core.warning(`PR #${pullNumber} head branch "${pr.head?.ref}" is not an npm_and_yarn Dependabot branch; refusing to merge.`);
+                return null;
+              }
+              if (pr.head?.sha !== expectedHeadSha) {
+                core.info(`PR #${pullNumber} head moved (${pr.head?.sha} != ${expectedHeadSha}); superseded.`);
+                return null;
+              }
+              if (pr.commits !== 1) {
+                core.warning(`PR #${pullNumber} has ${pr.commits} commits (expected 1); refusing to merge.`);
+                return null;
+              }
+              if (pr.changed_files < 1 || pr.changed_files > ALLOWED_FILES.size) {
+                core.warning(`PR #${pullNumber} changes ${pr.changed_files} files (max ${ALLOWED_FILES.size}); refusing to merge.`);
+                return null;
+              }
+
+              const commits = await github.paginate(github.rest.pulls.listCommits, {
+                owner,
+                repo,
+                pull_number: pullNumber,
+                per_page: 100,
+              });
+              if (commits.length !== 1) {
+                core.warning(`PR #${pullNumber} returned ${commits.length} commits (expected 1); refusing to merge.`);
+                return null;
+              }
+              const commitEntry = commits[0];
+              if (
+                commitEntry.sha !== expectedHeadSha ||
+                commitEntry.author?.login !== 'dependabot[bot]' ||
+                commitEntry.committer?.login !== 'web-flow' ||
+                commitEntry.commit?.verification?.verified !== true ||
+                commitEntry.commit?.verification?.reason !== 'valid'
+              ) {
+                core.warning(
+                  `Commit ${commitEntry.sha} failed strict Dependabot signature verification ` +
+                  `(author=${commitEntry.author?.login}, committer=${commitEntry.committer?.login}, ` +
+                  `verified=${commitEntry.commit?.verification?.verified}, reason=${commitEntry.commit?.verification?.reason}); refusing to merge.`
+                );
+                return null;
+              }
+
+              // Compare pinned event-time main SHA and head SHA so changed files cannot drift (TOCTOU-safe).
+              const { data: comparison } = await github.rest.repos.compareCommitsWithBasehead({
+                owner,
+                repo,
+                basehead: `${expectedBaseSha}...${expectedHeadSha}`,
+              });
+              const files = comparison.files ?? [];
+              if (
+                comparison.total_commits !== 1 ||
+                files.length === 0 ||
+                files.length !== pr.changed_files ||
+                files.length > ALLOWED_FILES.size
+              ) {
+                core.warning(
+                  `PR #${pullNumber} pinned comparison mismatch ` +
+                  `(total_commits=${comparison.total_commits}, files=${files.length}, changed_files=${pr.changed_files}); refusing to merge.`
+                );
+                return null;
+              }
+              for (const file of files) {
+                if (!ALLOWED_FILES.has(file.filename) || file.status !== 'modified') {
+                  core.warning(`PR #${pullNumber} touches disallowed file/status (${file.filename}: ${file.status}); refusing to merge.`);
+                  return null;
+                }
+              }
+
+              return pr;
+            }
+
+            let pr = await verifyPrAuthenticityAndScope();
+            if (!pr) return;
+
+            // On reopened events, require a freshly triggered CI run rather than a stale prior run on the same SHA.
+            const minCiCreatedAt =
+              context.payload.action === 'reopened' && prPayload.updated_at
+                ? Date.parse(prPayload.updated_at) - 2_000
+                : null;
+
+            const startTime = Date.now();
+            while (true) {
+              const elapsed = Date.now() - startTime;
+
+              try {
+                const { data: currentPr } = await github.rest.pulls.get({
+                  owner,
+                  repo,
+                  pull_number: pullNumber,
+                });
+                if (currentPr.state !== 'open' || currentPr.draft) {
+                  core.info(`PR #${pullNumber} is no longer open/ready; stopping wait.`);
+                  return;
+                }
+                if (currentPr.head?.sha !== expectedHeadSha) {
+                  core.info(`PR #${pullNumber} head SHA changed during wait; superseded.`);
+                  return;
+                }
+
+                const { data: workflowRuns } = await github.rest.actions.listWorkflowRuns({
+                  owner,
+                  repo,
+                  workflow_id: 'ci.yml',
+                  branch: pr.head.ref,
+                  head_sha: expectedHeadSha,
+                  event: 'pull_request',
+                  per_page: 20,
+                });
+                const ciRuns = workflowRuns.workflow_runs
+                  .filter(
+                    (run) =>
+                      run.head_sha === expectedHeadSha &&
+                      run.event === 'pull_request' &&
+                      run.head_branch === pr.head.ref &&
+                      run.head_repository?.full_name === `${owner}/${repo}` &&
+                      (!Array.isArray(run.pull_requests) ||
+                        run.pull_requests.length === 0 ||
+                        run.pull_requests.some((p) => p.number === pullNumber)) &&
+                      (minCiCreatedAt === null || Date.parse(run.created_at) >= minCiCreatedAt)
+                  )
+                  .sort((a, b) => b.id - a.id);
+                const latestCiRun = ciRuns[0];
+
+                if (!latestCiRun) {
+                  if (elapsed >= CI_START_TIMEOUT_MS) {
+                    core.warning(`CI workflow (ci.yml) did not start for ${expectedHeadSha} within timeout; skipping auto-merge.`);
+                    return;
+                  }
+                  core.info('Waiting for CI workflow (ci.yml) to start...');
+                  await sleep(POLL_INTERVAL_MS);
+                  continue;
+                }
+
+                if (latestCiRun.status !== 'completed') {
+                  if (elapsed >= TOTAL_TIMEOUT_MS) {
+                    core.warning(`Timed out waiting for CI workflow (ci.yml) on ${expectedHeadSha}; skipping auto-merge.`);
+                    return;
+                  }
+                  core.info(`Waiting for CI workflow (ci.yml) to finish (status: ${latestCiRun.status})...`);
+                  await sleep(POLL_INTERVAL_MS);
+                  continue;
+                }
+
+                if (latestCiRun.conclusion !== 'success') {
+                  core.info(`CI workflow concluded with "${latestCiRun.conclusion}"; skipping auto-merge.`);
+                  return;
+                }
+                const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                  owner,
+                  repo,
+                  run_id: latestCiRun.id,
+                  per_page: 100,
+                });
+                const requiredJob = jobs.find((job) => job.name === REQUIRED_CI_JOB_NAME);
+                if (!requiredJob || requiredJob.status !== 'completed' || requiredJob.conclusion !== 'success') {
+                  core.warning(
+                    `Required CI job "${REQUIRED_CI_JOB_NAME}" did not succeed ` +
+                    `(status=${requiredJob?.status}, conclusion=${requiredJob?.conclusion}); skipping auto-merge.`
+                  );
+                  return;
+                }
+                for (const job of jobs) {
+                  if (job.status !== 'completed' || !PASSING_CONCLUSIONS.has(job.conclusion)) {
+                    core.info(`CI job "${job.name}" did not pass (status=${job.status}, conclusion=${job.conclusion}); skipping auto-merge.`);
+                    return;
+                  }
+                }
+
+                const checkRuns = await github.paginate(github.rest.checks.listForRef, {
+                  owner,
+                  repo,
+                  ref: expectedHeadSha,
+                  per_page: 100,
+                });
+                const latestByKey = new Map();
+                const currentRunUrlSegment = `/actions/runs/${context.runId}/`;
+                for (const run of checkRuns) {
+                  const key = `${run.app?.id ?? 'unknown'}:${run.name}`;
+                  const prev = latestByKey.get(key);
+                  if (!prev || run.id > prev.id) {
+                    latestByKey.set(key, run);
+                  }
+                }
+
+                let anyPending = false;
+                for (const run of latestByKey.values()) {
+                  if (run.app?.slug === 'github-actions' && run.details_url?.includes(currentRunUrlSegment)) {
+                    continue;
+                  }
+                  if (run.status !== 'completed') {
+                    anyPending = true;
+                  } else if (!PASSING_CONCLUSIONS.has(run.conclusion)) {
+                    core.info(`Check "${run.name}" concluded with "${run.conclusion}"; skipping auto-merge.`);
+                    return;
+                  }
+                }
+
+                const { data: combinedStatus } = await github.rest.repos.getCombinedStatusForRef({
+                  owner,
+                  repo,
+                  ref: expectedHeadSha,
+                });
+                if (combinedStatus.total_count > 0) {
+                  if (combinedStatus.state === 'pending') {
+                    anyPending = true;
+                  } else if (combinedStatus.state !== 'success') {
+                    core.info(`Commit status is "${combinedStatus.state}"; skipping auto-merge.`);
+                    return;
+                  }
+                }
+
+                if (!anyPending) {
+                  core.info(`CI workflow (${REQUIRED_CI_JOB_NAME}) and all checks passed for ${expectedHeadSha}.`);
+                  break;
+                }
+              } catch (pollErr) {
+                if (!isTransientError(pollErr)) {
+                  throw pollErr;
+                }
+                core.warning(`Transient API error while polling checks (status=${pollErr.status ?? 'network'}): ${pollErr.message}`);
+              }
+
+              if (elapsed >= TOTAL_TIMEOUT_MS) {
+                core.warning(`Timed out waiting for checks on ${expectedHeadSha}; skipping auto-merge.`);
+                return;
+              }
+
+              core.info('Waiting for CI and checks to finish...');
+              await sleep(POLL_INTERVAL_MS);
+            }
+
+            async function ensureMainUnchanged() {
+              const { data: mainRefNow } = await github.rest.git.getRef({
+                owner,
+                repo,
+                ref: 'heads/main',
+              });
+              if (mainRefNow.object.sha !== expectedBaseSha) {
+                core.info(
+                  `Base branch main advanced while CI ran (${expectedBaseSha} -> ${mainRefNow.object.sha}); ` +
+                  'skipping auto-merge to avoid merging an untested combination.'
+                );
+                return false;
+              }
+              return true;
+            }
+
+            // Ensure main did not advance after the PR event fired, so we never merge an untested base combination.
+            if (!(await ensureMainUnchanged())) return;
+
+            // Re-verify authenticity and scope immediately before merging, and wait for mergeability computation.
+            pr = await verifyPrAuthenticityAndScope();
+            if (!pr) return;
+
+            for (let attempt = 0; attempt < MERGEABLE_POLL_ATTEMPTS; attempt++) {
+              if (pr.mergeable !== null && pr.mergeable_state !== 'unknown') {
+                break;
+              }
+              core.info(`Waiting for GitHub to compute PR #${pullNumber} mergeability...`);
+              await sleep(MERGEABLE_POLL_INTERVAL_MS);
+              pr = await verifyPrAuthenticityAndScope();
+              if (!pr) return;
+            }
+
+            if (pr.mergeable === false || pr.mergeable_state === 'dirty') {
+              core.info(`PR #${pullNumber} is not cleanly mergeable (mergeable=${pr.mergeable}, state=${pr.mergeable_state}); Dependabot will rebase.`);
+              return;
+            }
+            if (pr.mergeable === null || pr.mergeable_state === 'unknown') {
+              core.warning(`PR #${pullNumber} mergeability remained unknown; skipping auto-merge.`);
+              return;
+            }
+
+            // Re-check main immediately before merging to close any TOCTOU window during mergeability polling.
+            if (!(await ensureMainUnchanged())) return;
+
+            let merged = false;
+            try {
+              const { data: mergeResult } = await github.rest.pulls.merge({
+                owner,
+                repo,
+                pull_number: pullNumber,
+                sha: expectedHeadSha,
+                merge_method: 'squash',
+                request: { retries: 0 },
+              });
+              merged = Boolean(mergeResult.merged);
+              if (merged) {
+                core.info(`Merged PR #${pullNumber}: ${mergeResult.message}`);
+              } else {
+                core.warning(`PR #${pullNumber} was not merged: ${mergeResult.message}`);
+              }
+            } catch (err) {
+              if (err.status === 409) {
+                core.info(`Merge skipped due to head SHA change (${err.message}); Dependabot will re-trigger.`);
+                return;
+              }
+              if (err.status === 405 || isTransientError(err)) {
+                try {
+                  const { data: postPr } = await github.rest.pulls.get({
+                    owner,
+                    repo,
+                    pull_number: pullNumber,
+                  });
+                  if (
+                    postPr.merged &&
+                    postPr.merged_by?.login === 'github-actions[bot]' &&
+                    postPr.head?.sha === expectedHeadSha
+                  ) {
+                    merged = true;
+                    core.info(`PR #${pullNumber} committed server-side despite ${err.status ?? 'network'} response; continuing post-merge steps.`);
+                  }
+                } catch (reconcileErr) {
+                  core.warning(`Failed to reconcile PR #${pullNumber} merge state: ${reconcileErr.message}`);
+                }
+                if (!merged) {
+                  if (err.status === 405) {
+                    core.warning(`Direct merge blocked (${err.message}); skipping auto-merge.`);
+                    return;
+                  }
+                  throw err;
+                }
+              } else {
+                throw err;
+              }
+            }
+
+            if (merged) {
+              try {
+                await github.rest.git.deleteRef({
+                  owner,
+                  repo,
+                  ref: `heads/${pr.head.ref}`,
+                });
+                core.info(`Deleted merged branch ${pr.head.ref}.`);
+              } catch (delErr) {
+                if (delErr.status === 422 || delErr.status === 404) {
+                  core.info(`Branch ${pr.head.ref} was already deleted.`);
+                } else {
+                  core.warning(`Could not delete branch ${pr.head.ref}: ${delErr.message}`);
+                }
+              }
+
+              // Merges performed with GITHUB_TOKEN do not trigger push-based workflows,
+              // so dispatch deploy.yml explicitly to publish the updated build.
+              try {
+                await github.rest.actions.createWorkflowDispatch({
+                  owner,
+                  repo,
+                  workflow_id: 'deploy.yml',
+                  ref: 'main',
+                });
+                core.info('Dispatched deploy.yml on main.');
+              } catch (dispatchErr) {
+                core.setFailed(`PR #${pullNumber} merged, but failed to dispatch deploy.yml: ${dispatchErr.message}`);
+              }
+            }
