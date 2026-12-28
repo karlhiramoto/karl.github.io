@@ -6,10 +6,7 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  Github,
-  Linkedin,
   X,
-  Instagram,
   Cloud,
   ExternalLink,
   Terminal,
@@ -27,6 +24,7 @@ import {
   Microscope,
   Gamepad2,
 } from "lucide-react";
+import { Github, Linkedin, Instagram } from "./components/BrandIcons";
 
 // --- Types ---
 interface Project {

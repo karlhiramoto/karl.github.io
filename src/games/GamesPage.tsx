@@ -9,7 +9,6 @@ import {
   Gamepad2,
   Play,
   Download,
-  Github,
   ExternalLink,
   ArrowLeft,
   Maximize2,
@@ -23,6 +22,7 @@ import {
   Smartphone,
   CheckCircle2,
 } from "lucide-react";
+import { Github } from "../components/BrandIcons";
 import { GAMES, Game } from "./data";
 
 export default function GamesPage() {
