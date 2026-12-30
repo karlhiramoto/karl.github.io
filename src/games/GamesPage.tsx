@@ -37,6 +37,7 @@ export default function GamesPage() {
   } | null>(null);
   const [activeControlTab, setActiveControlTab] = useState<Record<string, number>>({
     "puerto-bling": 0,
+    "neon-stride": 0,
     "harbor-master": 0,
     mahjong: 0,
     botica: 0,
@@ -110,9 +111,10 @@ export default function GamesPage() {
             A showcase of original desktop and browser games—from a native{" "}
             <span className="text-zinc-200 font-semibold">Unreal Engine 5.9</span>{" "}
             open-world Marbella demo for macOS and Windows to custom{" "}
-            <span className="text-zinc-200 font-semibold">TypeScript</span> and{" "}
+            <span className="text-zinc-200 font-semibold">TypeScript</span>,{" "}
+            <span className="text-zinc-200 font-semibold">Three.js</span>, and{" "}
             <span className="text-zinc-200 font-semibold">HTML5 Canvas</span>{" "}
-            simulations powered by WebAssembly physics and procedural Web Audio.
+            experiences powered by WebAssembly physics and procedural Web Audio.
           </p>
 
           {/* Quick Metrics Bar */}
@@ -163,6 +165,11 @@ export default function GamesPage() {
               id: "action",
               label: "Open-World Action",
               count: GAMES.filter((g) => g.category === "action").length,
+            },
+            {
+              id: "rhythm",
+              label: "3D Skating & Rhythm",
+              count: GAMES.filter((g) => g.category === "rhythm").length,
             },
             {
               id: "simulation",
