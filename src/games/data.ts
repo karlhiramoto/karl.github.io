@@ -10,7 +10,7 @@ export interface Game {
   title: string;
   subtitle: string;
   tagline: string;
-  category: "action" | "simulation" | "puzzle" | "arcade";
+  category: "action" | "simulation" | "puzzle" | "arcade" | "rhythm";
   badge: string;
   badgeColor: string; // Tailwind class
   accentColor: string; // Tailwind hex or class
@@ -147,6 +147,97 @@ export const GAMES: Game[] = [
       { label: "Platforms", value: "macOS / Win" },
       { label: "Setting", value: "Marbella" },
       { label: "Input", value: "KB + Pad" },
+    ],
+  },
+  {
+    id: "neon-stride",
+    title: "Neon Stride",
+    subtitle: "3D Cyber Skating Arcade",
+    tagline:
+      "Mobile-First 3D Synthwave Rollerblading, Rhythm Dance & Downhill Powerslides in Three.js",
+    category: "rhythm",
+    badge: "3D Synthwave Skating · Three.js",
+    badgeColor: "bg-cyan-500/10 text-cyan-400 border-cyan-500/30",
+    accentColor: "from-cyan-500/20 via-fuchsia-500/10 to-transparent",
+    releaseYear: "2026",
+    playUrl: "https://karlhiramoto.github.io/neon-stride/",
+    githubUrl: "https://github.com/karlhiramoto/neon-stride",
+    imagePng: "../images/games/neon-stride.png",
+    imageWebp: "../images/games/neon-stride.webp",
+    summary:
+      "A mobile-first, instant-play 3D retro synthwave rollerblading and skating arcade game built with TypeScript, Three.js, procedural BPM-synced Web Audio, and a pure 60 Hz deterministic simulation engine across three distinct skating modes.",
+    fullDescription: [
+      "Carve glowing synthwave highways in Speed Cardio Rush (90s across escalating 118–146 BPM waves), perform 3-act beat-synced dance routines on a 4-lane rhythm highway in Figure & Freestyle Jam, or bomb a 2,600m banked canyon descent past 95 km/h with spark-throwing switchback powerslides in Downhill Bomb.",
+      "Customize your look in a fair-play 3D Skate Garage (4 skate models, 4 LED palettes, and 4 trail styles with normalized physics), compete on deterministic UTC Daily Challenge seeds, race serverless deflate-raw URL ghost replays rendered as a 3D holographic rival, and play seamlessly in Portrait or Landscape on touchscreens and desktop keyboards.",
+    ],
+    keyFeatures: [
+      {
+        title: "Speed Cardio Rush (90s · 118–146 BPM)",
+        description:
+          "Rhythm Double-Push cadence, pass-through beat gates, overhead duck bars, low jump bars, oscillating drones, jump ramps, near-miss chains, and hairpin powerslide snap boosts with 3 energy shields.",
+      },
+      {
+        title: "Figure & Freestyle Jam (3-Act Rhythm Dance)",
+        description:
+          "4-lane rhythm dance highway across 3 tracks (Midnight Ice, Neon Disco, Hyper Gala) and 3 difficulties (Showcase, Freestyle, Championship) with Axel jumps, spiral holds, glowing floor ribbons, and 3-judge scoring.",
+      },
+      {
+        title: "Downhill Bomb (2,600m Mountain Descent)",
+        description:
+          "High-speed banked canyon time trial past 95 km/h featuring aero-tuck straights, spark-throwing switchback powerslides, glowing skid marks, slalom time-bonus gates, shortcut ramps, and 3 sector splits.",
+      },
+      {
+        title: "Mobile-First Portrait & Landscape Controls",
+        description:
+          "Zero-permission Gesture Flow default, orientation-compensated Tilt-to-Carve gyro steering with 1-tap calibration, and multi-touch Arcade Thumb Pads plus 4-lane Figure touch receptors.",
+      },
+      {
+        title: "Fair-Play Skate Garage, Daily Seeds & Ghost Replays",
+        description:
+          "4 skate models, 4 LED palettes, and 4 trail styles with normalized physics, deterministic UTC Daily Challenges, shareable deflate-raw URL ghost replays, and 1-click emoji scorecards.",
+      },
+      {
+        title: "60 Hz Deterministic Core & Procedural Web Audio",
+        description:
+          "DOM-free 60 Hz physics powering headless multi-persona AI playtesting and paired-seed A/B balance tuning, paired with a 4-layer BPM-synced Web Audio synth and skating foley engine.",
+      },
+    ],
+    controls: [
+      {
+        device: "Desktop Keyboard & Mouse",
+        items: [
+          "A / D or Left / Right — Carve & Figure Edge Steps",
+          "Space, W, or Up — Jump / Ollie & Axel Jump",
+          "Shift, S, or Down — Powerslide (Snap Boost) & Spiral Hold",
+          "C — Duck under Laser Bars / Aero Tuck",
+          "Q / E — Spin Left / Right (Mid-Air & Spotlight Rings)",
+          "F or Enter — Rhythm Double-Push on Beat",
+          "R — Restart Run | P or Esc — Pause & Settings",
+        ],
+      },
+      {
+        device: "Touchscreen & Mobile",
+        items: [
+          "Gesture Flow (Default) — Drag to carve, Swipe Up to jump, Swipe Down & Hold to powerslide/duck, Tap on beat to push",
+          "Figure Rhythm Pads — Tap / Hold ◀ ▼ ▲ ▶ lanes on the beat",
+          "Tilt-to-Carve — Orientation-aware gyro steering with 1-tap calibration",
+          "Arcade Thumb Pads — Multi-touch safe-area buttons in Portrait & Landscape",
+        ],
+      },
+    ],
+    techStack: [
+      "TypeScript",
+      "Three.js",
+      "Web Audio API",
+      "60 Hz Deterministic Sim",
+      "Vite",
+      "Vitest",
+    ],
+    stats: [
+      { label: "Game Modes", value: "3" },
+      { label: "Sim Rate", value: "60 Hz" },
+      { label: "Rendering", value: "3D WebGL" },
+      { label: "Input", value: "Touch + KB" },
     ],
   },
   {

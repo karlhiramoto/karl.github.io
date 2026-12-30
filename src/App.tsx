@@ -535,7 +535,7 @@ export default function App() {
                     Playable Games Hub
                   </h3>
                   <p className="text-zinc-400 text-sm sm:text-base leading-relaxed mb-6 max-w-xl">
-                    Download the Unreal Engine 5.9 open-world demo (<span className="text-zinc-200">Puerto Bling: Marbella Vice</span> for macOS &amp; Windows) or play browser games featuring 120 Hz 3-DOF hydrodynamics (<span className="text-zinc-200">Harbor Master</span>), 3D procedural tiles (<span className="text-zinc-200">Mahjong Solitaire</span>), and an Andalusian pharmacy simulation (<span className="text-zinc-200">Farmacia Gallego</span>).
+                    Download the Unreal Engine 5.9 open-world demo (<span className="text-zinc-200">Puerto Bling: Marbella Vice</span> for macOS &amp; Windows) or play browser games featuring 3D synthwave skating in Three.js (<span className="text-zinc-200">Neon Stride</span>), 120 Hz 3-DOF hydrodynamics (<span className="text-zinc-200">Harbor Master</span>), 3D procedural tiles (<span className="text-zinc-200">Mahjong Solitaire</span>), and an Andalusian pharmacy simulation (<span className="text-zinc-200">Farmacia Gallego</span>).
                   </p>
                   <div className="flex flex-wrap items-center gap-4">
                     <a
@@ -551,14 +551,17 @@ export default function App() {
                 <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                   {[
                     { id: "puerto-bling", name: "Puerto Bling", img: "images/games/puerto-bling.webp" },
+                    { id: "neon-stride", name: "Neon Stride", img: "images/games/neon-stride.webp" },
                     { id: "harbor-master", name: "Harbor Master", img: "images/games/harbor-master.webp" },
                     { id: "mahjong", name: "Mahjong", img: "images/games/mahjong.webp" },
                     { id: "botica", name: "Farmacia Gallego", img: "images/games/botica.webp" },
-                  ].map((g) => (
+                  ].map((g, idx) => (
                     <a
                       key={g.id}
                       href={`/games/#${g.id}`}
-                      className="group relative rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950 aspect-[4/3] block hover:border-orange-500/50 transition-all shadow-md"
+                      className={`group relative rounded-xl overflow-hidden border border-zinc-800 bg-zinc-950 block hover:border-orange-500/50 transition-all shadow-md ${
+                        idx === 0 ? "col-span-2 aspect-[16/9]" : "aspect-[4/3]"
+                      }`}
                     >
                       <img
                         src={g.img}
